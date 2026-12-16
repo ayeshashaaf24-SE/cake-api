@@ -4,44 +4,35 @@ const { MongoClient } = require("mongodb");
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
 
-// Connection string Render ke Environment Variable (MONGO_URI) se aayegi
 const client = new MongoClient(process.env.MONGO_URI);
-let db;
+const db = client.db("cakedb");
 
 app.get("/", (req, res) => res.send("Cake API chal rahi hai"));
 
-// Sab cakes lena
 app.get("/api/cakes", async (req, res) => {
-  const cakes = await db.collection("cakes").find().toArray();
-  res.json(cakes);
+  try {
+    res.json(await db.collection("cakes").find().toArray());
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Cakes load nahi hue" });
+  }
 });
 
-// Naya cake add karna (name, price, description, imageUrl)
-app.post("/api/cakes", async (req, res) => {
-  const result = await db.collection("cakes").insertOne(req.body);
-  res.json({ success: true, id: result.insertedId });
-});
-
-// Sab orders lena
-app.get("/api/orders", async (req, res) => {
-  const orders = await db.collection("orders").find().toArray();
-  res.json(orders);
-});
-
-// Naya order save karna
 app.post("/api/orders", async (req, res) => {
-  const order = { ...req.body, createdAt: new Date() };
-  const result = await db.collection("orders").insertOne(order);
-  res.json({ success: true, id: result.insertedId });
+  const order = req.body;
+  if (!order || Array.isArray(order) || Object.keys(order).length === 0) {
+    return res.status(400).json({ error: "Order khali hai" });
+  }
+  try {
+    const { _id, ...data } = order;
+    const result = await db.collection("orders").insertOne({ ...data, createdAt: new Date() });
+    res.status(201).json({ success: true, id: result.insertedId });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Order save nahi hua" });
+  }
 });
 
-client
-  .connect()
-  .then(() => {
-    db = client.db("cakedb");
-    const port = process.env.PORT || 3000;
-    app.listen(port, () => console.log("Server chal gaya, port " + port));
-  })
-  .catch((err) => console.error("MongoDB connect nahi hua:", err));
+module.exports = app;
